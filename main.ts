@@ -13,11 +13,12 @@
 //
 // Before writing anything, verifyGate() checks the line against the
 // competition's own bar: one line, 1-200 characters, names both crypto
-// and AI, commits to a concrete 2027 outcome with a figure, and carries
-// no slogan-shaped hedging. A line that fails the gate exits non-zero
-// and writes nothing.
+// and AI, commits to a concrete 2027 outcome with a figure and a named
+// month, and carries no slogan-shaped hedging. A line that fails the
+// gate exits non-zero and writes nothing; after writing, the file is
+// read back and must match the approved line byte for byte.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const PREDICTION =
@@ -33,6 +34,23 @@ const SLOGAN_WORDS = [
   "paradigm",
   "new era",
   "game-changer",
+];
+// Hedged wording is a failed prediction: a line that only says something
+// "might" happen commits to nothing, so the gate rejects it outright.
+const HEDGE_WORDS = ["maybe", "could", "might", "possibly", "perhaps", "may "];
+const MONTHS = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
 ];
 
 function verifyGate(line: string): string[] {
@@ -52,6 +70,13 @@ function verifyGate(line: string): string[] {
   }
   if (!line.includes("2027")) {
     failures.push("must name 2027");
+  }
+  if (!MONTHS.some((month) => lower.includes(month))) {
+    failures.push("must name a month, so the call is checkable inside 2027");
+  }
+  const hedge = HEDGE_WORDS.find((word) => lower.includes(word));
+  if (hedge) {
+    failures.push(`hedged wording rejected: "${hedge.trim()}"`);
   }
   if (!/\$\d+/.test(line)) {
     failures.push("must commit to a concrete figure");
@@ -73,7 +98,15 @@ function main(): void {
   }
   const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
   mkdirSync(outDir, { recursive: true });
-  writeFileSync(join(outDir, "entry.txt"), PREDICTION, "utf8");
+  const outPath = join(outDir, "entry.txt");
+  writeFileSync(outPath, PREDICTION, "utf8");
+  // Read the file back and demand byte-identical content: what the grader
+  // judges must be exactly the line this gate approved, nothing more.
+  const written = readFileSync(outPath, "utf8");
+  if (written !== PREDICTION) {
+    console.error("verifyGate: entry.txt does not match the approved line byte for byte");
+    process.exit(1);
+  }
   console.log(PREDICTION);
 }
 
